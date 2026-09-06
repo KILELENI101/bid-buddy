@@ -47,15 +47,20 @@ export function OfferRow({
           disabled={pending}
           aria-pressed={voted}
           aria-label={voted ? "Remove your vote" : "Vote for this offer"}
-          className={`flex w-11 flex-col items-center rounded-lg border py-1 text-xs font-bold transition-colors disabled:opacity-50 ${
+          title={voted ? "You voted — click to undo" : "Vote this deal up"}
+          className={`flex w-11 flex-col items-center gap-0.5 rounded-xl border py-1.5 text-xs font-bold transition-all hover:-translate-y-0.5 disabled:opacity-50 ${
             voted
-              ? "border-primary bg-primary text-primary-foreground"
+              ? "border-primary bg-primary text-primary-foreground shadow-card"
               : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
           }`}
         >
-          <ChevronUp className="h-3.5 w-3.5" />
-          {offer.vote_count}
+          <ChevronUp className="h-4 w-4" />
+          <span className="tabular-nums text-sm leading-none">{offer.vote_count}</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wide">
+            {voted ? "voted" : "vote"}
+          </span>
         </button>
+
       </div>
 
       <Tile initials={offer.initials} tint={offer.tint} />
