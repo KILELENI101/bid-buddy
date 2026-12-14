@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -22,6 +22,7 @@ export type Database = {
           ip_hint: string | null
           visitor_key: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -58,6 +59,7 @@ export type Database = {
           views: number
           vote_count: number
         }
+        ComputedFields: never
         Insert: {
           category: string
           clicks?: number
@@ -106,6 +108,7 @@ export type Database = {
           owner_key: string
           target_rank: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -137,6 +140,7 @@ export type Database = {
           visitor_key: string
           visits: number
         }
+        ComputedFields: never
         Insert: {
           first_seen?: string
           last_seen?: string
@@ -158,6 +162,7 @@ export type Database = {
           offer_id: string
           voter_key: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -194,7 +199,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      prune_abuse_events: { Args: never; Returns: number }
+      prune_abuse_events: { Args: Record<PropertyKey, never>; Returns: number }
       rpc_register_click: {
         Args: { _offer_id: string; _visitor_key: string }
         Returns: undefined
@@ -253,7 +258,7 @@ export type Database = {
         Args: { _offer_id: string; _visitor_key: string }
         Returns: string
       }
-      rpc_visitor_stats: { Args: never; Returns: Json }
+      rpc_visitor_stats: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       [_ in never]: never
