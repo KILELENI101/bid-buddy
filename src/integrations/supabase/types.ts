@@ -200,6 +200,37 @@ export type Database = {
         Returns: undefined
       }
       prune_abuse_events: { Args: Record<PropertyKey, never>; Returns: number }
+      rpc_my_targets: {
+        Args: { _visitor_key: string }
+        Returns: {
+          created_at: string
+          id: string
+          offer_id: string
+          owner_key: string
+          target_rank: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "rank_targets"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      rpc_my_votes: {
+        Args: { _visitor_key: string }
+        Returns: {
+          created_at: string
+          id: string
+          offer_id: string
+          voter_key: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "votes"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       rpc_register_click: {
         Args: { _offer_id: string; _visitor_key: string }
         Returns: undefined

@@ -207,23 +207,12 @@ export async function fetchOffers(): Promise<Offer[]> {
 
 export async function fetchMyVotes(voterKey: string): Promise<Vote[]> {
   if (!voterKey) return [];
-  const { data, error } = await supabase
-    .from("votes")
-    .select("*")
-    .eq("voter_key", voterKey)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as Vote[];
+  return (await callRpc<Vote[] | null>("rpc_my_votes", { _visitor_key: voterKey })) ?? [];
 }
 
 export async function fetchMyTargets(ownerKey: string): Promise<RankTarget[]> {
   if (!ownerKey) return [];
-  const { data, error } = await supabase
-    .from("rank_targets")
-    .select("*")
-    .eq("owner_key", ownerKey);
-  if (error) throw error;
-  return (data ?? []) as RankTarget[];
+  return (await callRpc<RankTarget[] | null>("rpc_my_targets", { _visitor_key: ownerKey })) ?? [];
 }
 
 /**
