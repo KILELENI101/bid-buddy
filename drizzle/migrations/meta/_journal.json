@@ -8,6 +8,20 @@
       "when": 1797242333152,
       "tag": "0000_private_votes_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798204018944,
+      "tag": "0001_validate_offer_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798204077361,
+      "tag": "0002_refine_offer_price_validation",
+      "breakpoints": true
     }
   ]
 }
