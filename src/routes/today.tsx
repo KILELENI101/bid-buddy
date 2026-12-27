@@ -206,7 +206,7 @@ function Dashboard() {
           <div className="mt-3 divide-y divide-border rounded-xl border border-border bg-card">
             {myVotes.length === 0 ? (
               <p className="p-6 text-center text-sm text-muted-foreground">
-                You haven't voted yet — every vote moves a deal up the board.
+                You haven't voted yet — votes break ties between deals with the same clicks.
               </p>
             ) : (
               myVotes.map((v) => {

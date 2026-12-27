@@ -76,7 +76,7 @@ export function SiteHeader({ scope = "board" }: { scope?: "board" | "dashboard" 
             type="search"
             aria-label="Search deals"
             value={query}
-            onChange={(e) => update({ q: e.target.value || undefined })}
+            onChange={(e) => update({ q: e.target.value || undefined, page: undefined })}
             placeholder="Search deals, codes, or merchants"
             className="h-13 w-full rounded-full border border-border bg-card pl-12 pr-5 text-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40"
           />
@@ -87,7 +87,7 @@ export function SiteHeader({ scope = "board" }: { scope?: "board" | "dashboard" 
             <button
               key={r.id}
               type="button"
-              onClick={() => update({ range: r.id })}
+              onClick={() => update({ range: r.id, page: undefined })}
               aria-pressed={range === r.id}
               className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
                 range === r.id
@@ -117,7 +117,7 @@ export function SiteFooter() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-8 text-sm text-muted-foreground">
         <Logo />
         <p className="max-w-sm">
-          Community-ranked offers, deals and coupon codes. Votes decide the podium.
+          Community-ranked offers, deals and coupon codes. Clicks and votes decide the podium.
         </p>
         <nav className="flex items-center gap-4">
           <Link to="/about" className="hover:text-foreground">

@@ -1,14 +1,13 @@
-import { ArrowUpRight, ChevronUp, Tag, Clock } from "lucide-react";
+import { ChevronUp, Tag, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { Tile } from "./brand";
+import { GetDealLink } from "./get-deal-link";
 import {
   categoryLabel,
-  registerClick,
   timeAgo,
   timeLeft,
   type RankedOffer,
 } from "@/lib/offers";
-import { useVisitorKey } from "@/hooks/use-offer-data";
 
 export function OfferRow({
   offer,
@@ -23,7 +22,6 @@ export function OfferRow({
   onVote: (id: string) => void;
   mine?: boolean;
 }) {
-  const visitorKey = useVisitorKey();
   const podium = offer.rank <= 3;
 
   return (
@@ -88,7 +86,7 @@ export function OfferRow({
           <span aria-hidden="true">·</span>
           <span>posted {timeAgo(offer.created_at)}</span>
           <span aria-hidden="true">·</span>
-          <span>{offer.clicks.toLocaleString("en-US")} clicks</span>
+          <span data-testid="click-count">{offer.clicks.toLocaleString("en-US")} clicks</span>
           {mine ? (
             <>
               <span aria-hidden="true">·</span>
@@ -117,17 +115,7 @@ export function OfferRow({
               No code needed
             </span>
           )}
-          <a
-            href={offer.url}
-            target="_blank"
-            rel="nofollow noopener"
-            onClick={() => {
-              void registerClick(offer, visitorKey).catch(() => undefined);
-            }}
-            className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
-          >
-            Get deal <ArrowUpRight className="h-3 w-3" />
-          </a>
+          <GetDealLink offer={offer} />
         </div>
       </div>
     </article>

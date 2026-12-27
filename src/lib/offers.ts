@@ -151,15 +151,90 @@ export const isUpcoming = (o: Offer, now = Date.now()) =>
 export const isExpired = (o: Offer, now = Date.now()) =>
   o.expires_at != null && new Date(o.expires_at).getTime() < now;
 
-/** Votes decide rank; ties break on who posted first. */
+const time = (iso: string) => new Date(iso).getTime();
+const byId = (a: Offer, b: Offer) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Board order: most clicks, then most votes, then newest, then id so ties never shuffle. */
+export function compareOffers(a: Offer, b: Offer) {
+  return (
+    b.clicks - a.clicks ||
+    b.vote_count - a.vote_count ||
+    time(b.created_at) - time(a.created_at) ||
+    byId(a, b)
+  );
+}
+
+/** Assigns each deal its board rank using the default order. */
 export function rankOffers(offers: Offer[]): RankedOffer[] {
-  return [...offers]
-    .sort(
+  return [...offers].sort(compareOffers).map((o, i) => ({ ...o, rank: i + 1 }));
+}
+
+export const SORTS = [
+  { id: "top", label: "Most clicks" },
+  { id: "votes", label: "Most votes" },
+  { id: "newest", label: "Newest" },
+  { id: "ending", label: "Ending soon" },
+] as const;
+
+export type SortId = (typeof SORTS)[number]["id"];
+
+export function isSortId(value: unknown): value is SortId {
+  return typeof value === "string" && SORTS.some((s) => s.id === value);
+}
+
+/** Reorders deals for display; ranks already assigned stay with their deal. */
+export function sortOffers<T extends Offer>(offers: T[], sort: SortId): T[] {
+  if (sort === "top") return [...offers].sort(compareOffers);
+  if (sort === "votes") {
+    return [...offers].sort(
       (a, b) =>
         b.vote_count - a.vote_count ||
-        new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-    )
-    .map((o, i) => ({ ...o, rank: i + 1 }));
+        b.clicks - a.clicks ||
+        time(b.created_at) - time(a.created_at) ||
+        byId(a, b),
+    );
+  }
+  if (sort === "newest") {
+    return [...offers].sort((a, b) => time(b.created_at) - time(a.created_at) || byId(a, b));
+  }
+  // Ending soon: dated deals by nearest expiry, deals with no end date last.
+  return [...offers].sort((a, b) => {
+    if (a.expires_at && b.expires_at) {
+      return time(a.expires_at) - time(b.expires_at) || compareOffers(a, b);
+    }
+    if (a.expires_at) return -1;
+    if (b.expires_at) return 1;
+    return compareOffers(a, b);
+  });
+}
+
+/** Live totals for the board: expired and not-yet-started deals are left out. */
+export function boardTotals(offers: Offer[], now = Date.now()) {
+  const live = offers.filter((o) => isLive(o, now));
+  return {
+    deals: live.length,
+    clicks: live.reduce((sum, o) => sum + o.clicks, 0),
+    votes: live.reduce((sum, o) => sum + o.vote_count, 0),
+  };
+}
+
+/**
+ * What a deal needs to pass the deal holding a higher spot: clicks to lead outright,
+ * and, only when clicks are level, the votes that would break the tie.
+ */
+export function gapToOutrank(offer: Offer, holder: Offer): { clicks: number; votes: number | null } {
+  return {
+    clicks: Math.max(holder.clicks - offer.clicks + 1, 1),
+    votes:
+      holder.clicks === offer.clicks ? Math.max(holder.vote_count - offer.vote_count + 1, 1) : null,
+  };
+}
+
+export function gapLabel(gap: { clicks: number; votes: number | null }) {
+  const clicks = `${gap.clicks} more click${gap.clicks === 1 ? "" : "s"}`;
+  return gap.votes === null
+    ? clicks
+    : `${clicks} or ${gap.votes} more vote${gap.votes === 1 ? "" : "s"}`;
 }
 
 export function timeLeft(iso: string | null) {
@@ -198,8 +273,10 @@ export async function fetchOffers(): Promise<Offer[]> {
   const { data, error } = await supabase
     .from("offers")
     .select("*")
+    .order("clicks", { ascending: false })
     .order("vote_count", { ascending: false })
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true })
     .limit(MAX_PUBLIC_OFFERS);
   if (error) throw error;
   return (data ?? []) as Offer[];
@@ -286,6 +363,19 @@ export async function removeTarget(offerId: string, ownerKey: string) {
 export async function registerClick(offer: Offer, visitorKey: string) {
   if (!CLICK_TRACKING_ENABLED || !visitorKey) return;
   await callRpc("rpc_register_click", { _offer_id: offer.id, _visitor_key: visitorKey });
+}
+
+/** Reads one deal's saved counters, to reconcile the screen after a tracked click. */
+export async function fetchOfferCounts(
+  offerId: string,
+): Promise<{ clicks: number; vote_count: number } | null> {
+  const { data, error } = await supabase
+    .from("offers")
+    .select("clicks, vote_count")
+    .eq("id", offerId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 /** Counts one impression per deal per browser session, so conversion rates mean something. */

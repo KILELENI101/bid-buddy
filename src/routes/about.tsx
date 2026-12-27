@@ -5,16 +5,16 @@ import { DAILY_VOTE_CREDITS } from "@/lib/offers";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "How TOPOFFER works — votes decide the deal board" },
+      { title: "How TOPOFFER works — clicks and votes rank the deal board" },
       {
         name: "description",
         content:
-          "Post an offer, deal or coupon code. Votes decide the ranking, expiry dates clear the board, no paid placement.",
+          "Post an offer, deal or coupon code. Clicks and votes decide the ranking, expiry dates clear the board, no paid placement.",
       },
       { property: "og:title", content: "How TOPOFFER works" },
       {
         property: "og:description",
-        content: "Post a deal, collect votes, hold the podium. No bidding, no paid placement.",
+        content: "Post a deal, earn clicks and votes, hold the podium. No bidding, no paid placement.",
       },
     ],
   }),
@@ -27,8 +27,8 @@ const steps = [
     body: "Title, link, the discount and the coupon code if there is one. It goes live the moment you submit.",
   },
   {
-    title: "Collect votes",
-    body: `Every visitor gets ${DAILY_VOTE_CREDITS} vote credits a day. The deal with the most votes holds #1 — ties go to whoever posted first.`,
+    title: "Earn clicks and votes",
+    body: `The deal people open most holds #1. When clicks are level, votes break the tie, then the newest deal goes first. Every visitor gets ${DAILY_VOTE_CREDITS} vote credits a day.`,
   },
   {
     title: "Watch the clock",
@@ -36,7 +36,7 @@ const steps = [
   },
   {
     title: "Chase a rank",
-    body: "Set a target rank on your own deal and the ranking page tells you exactly how many votes stand between you and that spot.",
+    body: "Set a target rank on your own deal and the ranking page tells you exactly how many clicks or votes stand between you and that spot.",
   },
 ];
 
@@ -45,7 +45,7 @@ function About() {
     <div className="min-h-screen">
       <SiteHeader />
       <main className="mx-auto w-full max-w-3xl px-5">
-        <h1 className="text-4xl font-bold tracking-tight">Votes, not bids</h1>
+        <h1 className="text-4xl font-bold tracking-tight">Clicks and votes, not bids</h1>
         <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
           TOPOFFER is a board for offers, deals and coupon codes. Nobody can pay for placement —
           the community decides which discount deserves the top spot. No account needed either: your

@@ -2,15 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Globe,
-  CalendarClock,
-  Plus,
-  X,
-} from "lucide-react";
+import { ChevronDown, Globe, CalendarClock, Loader2, Plus, RotateCw, X } from "lucide-react";
+import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { inRange, isRangeId } from "@/lib/ranges";
 import { OfferRow } from "@/components/offer-row";
@@ -18,10 +11,14 @@ import { Tile } from "@/components/brand";
 import { JsonLd } from "@/components/structured-data";
 import { useMyVotes, useOffers, useToggleVote, useVisitorKey } from "@/hooks/use-offer-data";
 import {
+  SORTS,
   allCategories,
+  boardTotals,
   isLive,
+  isSortId,
   isUpcoming,
   rankOffers,
+  sortOffers,
   slugifyCategory,
   submitOffer,
   timeLeft,
@@ -36,12 +33,12 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Post offers, deals and coupon codes in any niche. Votes decide the ranking, so the best discount holds #1.",
+          "Post offers, deals and coupon codes in any niche. Clicks and votes decide the ranking, so the best discount holds #1.",
       },
       { property: "og:title", content: "TOPOFFER — the community-ranked deals board" },
       {
         property: "og:description",
-        content: "Post deals and coupon codes. Votes decide the ranking — the best offer holds #1.",
+        content: "Post deals and coupon codes. Clicks and votes decide the ranking — the best offer holds #1.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -49,16 +46,25 @@ export const Route = createFileRoute("/")({
   }),
   validateSearch: (
     search: Record<string, unknown>,
-  ): { category?: string | undefined; range?: string | undefined; q?: string | undefined } => ({
-    category: typeof search["category"] === "string" ? (search["category"] as string) : undefined,
-    range: typeof search["range"] === "string" ? (search["range"] as string) : undefined,
-    q: typeof search["q"] === "string" ? (search["q"] as string) : undefined,
-  }),
+  ): {
+    category?: string | undefined;
+    range?: string | undefined;
+    q?: string | undefined;
+    sort?: string | undefined;
+    page?: number | undefined;
+  } => {
+    const page = Number(search["page"]);
+    return {
+      category: typeof search["category"] === "string" ? (search["category"] as string) : undefined,
+      range: typeof search["range"] === "string" ? (search["range"] as string) : undefined,
+      q: typeof search["q"] === "string" ? (search["q"] as string) : undefined,
+      sort: typeof search["sort"] === "string" ? (search["sort"] as string) : undefined,
+      page: Number.isInteger(page) && page > 1 ? page : undefined,
+    };
+  },
   component: Home,
 });
 
-/** Deals shown per page; a new page starts once the board passes this many deals. */
-const PAGE_SIZE = 100;
 /** Separator lines are drawn before these ranks. */
 const TIER_MARKS = [11, 21, 31, 41, 51];
 
@@ -81,19 +87,24 @@ const inputClass =
   "h-13 rounded-full border border-border bg-card px-4 text-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40";
 
 function Home() {
-  const { category, range: rangeParam, q } = Route.useSearch();
+  const { category, range: rangeParam, q, sort: sortParam, page: pageParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/" });
   const visitorKey = useVisitorKey();
   const queryClient = useQueryClient();
 
-  const { data: offers = [], isLoading, error } = useOffers();
+  const { data: offers = [], isLoading, isFetching, error, refetch } = useOffers();
   const { data: myVotes = [] } = useMyVotes(visitorKey);
   const vote = useToggleVote(visitorKey);
 
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [page, setPage] = useState(1);
+  const page = pageParam ?? 1;
+  const sort = isSortId(sortParam) ? sortParam : "top";
+  const setPage = (n: number) => {
+    navigate({ search: (prev) => ({ ...prev, page: n > 1 ? n : undefined }), resetScroll: false });
+    document.getElementById("board-top")?.scrollIntoView({ block: "start" });
+  };
   const range = isRangeId(rangeParam) ? rangeParam : "all";
   const query = (q ?? "").trim().toLowerCase();
 
@@ -101,8 +112,10 @@ function Home() {
   const active =
     category && boardCategories.some((c) => c.id === category) ? category : "all";
   const setActive = (id: string) => {
-    setPage(1);
-    navigate({ search: (prev) => ({ ...prev, category: id }), resetScroll: false });
+    navigate({
+      search: (prev) => ({ ...prev, category: id, page: undefined }),
+      resetScroll: false,
+    });
   };
 
   const votedIds = useMemo(() => new Set(myVotes.map((v) => v.offer_id)), [myVotes]);
@@ -125,9 +138,12 @@ function Home() {
   const pageCount = Math.max(1, Math.ceil(board.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * PAGE_SIZE;
-  const pageOffers = board.slice(pageStart, pageStart + PAGE_SIZE);
-  const podium = currentPage === 1 ? pageOffers.slice(0, 3) : [];
-  const rest = currentPage === 1 ? pageOffers.slice(3) : pageOffers;
+  // Ranks come from the default order; another sort only changes the order they are shown in.
+  const shown = useMemo(() => sortOffers(board, sort), [board, sort]);
+  const pageOffers = shown.slice(pageStart, pageStart + PAGE_SIZE);
+  const showPodium = sort === "top" && currentPage === 1;
+  const podium = showPodium ? pageOffers.slice(0, 3) : [];
+  const rest = showPodium ? pageOffers.slice(3) : pageOffers;
 
   const upcoming = useMemo(
     () =>
@@ -163,8 +179,7 @@ function Home() {
         }
       : null;
 
-  const totalVotes = offers.reduce((sum, o) => sum + o.vote_count, 0);
-  const liveCount = offers.filter((o) => isLive(o)).length;
+  const totals = boardTotals(offers);
 
   const onVote = (id: string) => {
     if (!visitorKey) return;
@@ -176,7 +191,7 @@ function Home() {
 
   const renderRow = (offer: RankedOffer) => (
     <div key={offer.id}>
-      {TIER_MARKS.includes(offer.rank) ? (
+      {sort === "top" && TIER_MARKS.includes(offer.rank) ? (
         <div className="flex items-center gap-3 py-4" aria-hidden="true">
           <span className="h-px flex-1 bg-border" />
           <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -251,7 +266,7 @@ function Home() {
       setFormOpen(false);
       setActive(chosenCategory);
       toast.success("Deal published", {
-        description: "It's live on the board — votes decide how high it climbs.",
+        description: "It's live on the board — clicks and votes decide how high it climbs.",
       });
     } catch {
       toast.error("Couldn't publish that deal. Try again.");
@@ -268,11 +283,41 @@ function Home() {
 
       <main className="mx-auto w-full max-w-6xl px-5">
         <div className="flex justify-center">
-          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-xs text-muted-foreground shadow-card">
-            <span className="h-1.5 w-1.5 rounded-full bg-live live-dot" />
-            <span className="font-semibold text-foreground">{liveCount} live deals</span>
-            <span aria-hidden="true">·</span>
-            <span>{totalVotes.toLocaleString("en-US")} votes cast</span>
+          <div
+            data-testid="live-counts"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-border bg-card px-4 py-1.5 text-xs text-muted-foreground shadow-card"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                <span>Loading live counts…</span>
+              </>
+            ) : error ? (
+              <>
+                <span>Couldn't load live counts.</span>
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline disabled:opacity-60"
+                >
+                  <RotateCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} />
+                  Retry
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-live live-dot" />
+                <span className="font-semibold text-foreground">
+                  {totals.deals.toLocaleString("en-US")} active deals
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{totals.clicks.toLocaleString("en-US")} clicks</span>
+                <span aria-hidden="true">·</span>
+                <span>{totals.votes.toLocaleString("en-US")} votes</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -280,8 +325,8 @@ function Home() {
           The best offer wins <span className="text-primary">#1</span>
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-center text-sm text-muted-foreground">
-          Post an offer, deal or coupon code in any niche. Every vote moves it up the board — no
-          bidding, no paid placement, no account needed.
+          Post an offer, deal or coupon code in any niche. Clicks and votes move it up the board —
+          no bidding, no paid placement, no account needed.
         </p>
 
         <div className="mt-8">
@@ -416,15 +461,24 @@ function Home() {
           )}
         </div>
 
-        <div className="mt-10" />
+        <div id="board-top" className="mt-10 scroll-mt-4" />
 
 
 
 
         {error ? (
-          <p className="mt-6 rounded-xl bg-surface p-6 text-center text-sm text-muted-foreground">
-            Couldn't load the board. Refresh to try again.
-          </p>
+          <div className="mt-6 rounded-xl bg-surface p-6 text-center text-sm text-muted-foreground">
+            <p>Couldn't load the board.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              <RotateCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Try again
+            </button>
+          </div>
         ) : null}
 
         {podium.length > 0 ? (
@@ -478,9 +532,35 @@ function Home() {
         ) : null}
 
         <section className="mt-10 space-y-2" aria-labelledby="all-deals-heading">
-          <h2 id="all-deals-heading" className="text-lg font-bold">
-            All ranked deals
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="all-deals-heading" className="text-lg font-bold">
+              All ranked deals
+            </h2>
+            <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              Sort by
+              <select
+                aria-label="Sort deals"
+                value={sort}
+                onChange={(e) =>
+                  navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      sort: e.target.value === "top" ? undefined : e.target.value,
+                      page: undefined,
+                    }),
+                    resetScroll: false,
+                  })
+                }
+                className="h-9 rounded-full border border-border bg-card px-3 text-sm font-semibold text-foreground outline-none focus:ring-2 focus:ring-ring/40"
+              >
+                {SORTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {rest.map(renderRow)}
           {!isLoading && board.length === 0 ? (
             <p className="rounded-xl bg-surface p-8 text-center text-sm text-muted-foreground">
@@ -490,41 +570,12 @@ function Home() {
         </section>
 
 
-        {pageCount > 1 ? (
-          <nav
-            className="mt-8 flex items-center justify-center gap-2"
-            aria-label="Board pagination"
-          >
-            <button
-              onClick={() => setPage(Math.max(currentPage - 1, 1))}
-              disabled={currentPage === 1}
-              className="flex items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold disabled:opacity-40"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" /> Prev
-            </button>
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                onClick={() => setPage(n)}
-                aria-current={n === currentPage ? "page" : undefined}
-                className={`h-9 w-9 rounded-full text-sm font-bold transition-colors ${
-                  n === currentPage
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-accent"
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              onClick={() => setPage(Math.min(currentPage + 1, pageCount))}
-              disabled={currentPage === pageCount}
-              className="flex items-center gap-1 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold disabled:opacity-40"
-            >
-              Next <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </nav>
-        ) : null}
+        <Pagination
+          page={currentPage}
+          pageCount={pageCount}
+          onPage={setPage}
+          label="Board pagination"
+        />
 
         <section
           className="mt-14 rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8"
@@ -536,8 +587,8 @@ function Home() {
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             TOPOFFER collects free plans, generous trials, student packs, discounts and coupon
             codes for AI tools, developer software, hosting, design apps, marketing and SEO
-            platforms, and online courses. Nothing is sponsored: every offer is voted on, so the
-            deals worth your time float to the top and stale ones fall away.
+            platforms, and online courses. Nothing is sponsored: deals are ranked by how many people
+            open them, then by votes, so the ones worth your time float to the top.
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             <div>

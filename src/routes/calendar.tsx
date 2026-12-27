@@ -4,7 +4,7 @@ import { CalendarDays, Clock } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { Tile } from "@/components/brand";
 import { useOffers } from "@/hooks/use-offer-data";
-import { categoryLabel, isExpired, timeLeft, type Offer } from "@/lib/offers";
+import { categoryLabel, compareOffers, isExpired, timeLeft, type Offer } from "@/lib/offers";
 
 export const Route = createFileRoute("/calendar")({
   head: () => ({
@@ -88,7 +88,9 @@ function Group({
                   {timeLeft(o.expires_at)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{o.vote_count} votes</span>
+                <span>
+                  {o.clicks} clicks · {o.vote_count} votes
+                </span>
               </p>
             </div>
           </li>
@@ -114,7 +116,7 @@ function DealCalendar() {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([key, list]) => ({
         key,
-        list: [...list].sort((a, b) => b.vote_count - a.vote_count),
+        list: [...list].sort(compareOffers),
       }));
     const expiredList = offers
       .filter((o) => isExpired(o))

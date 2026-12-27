@@ -2,19 +2,23 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
-import { ArrowUpRight, Clock, Search, Tag } from "lucide-react";
+import { Clock, Loader2, RotateCw, Search, Tag } from "lucide-react";
+import { GetDealLink } from "@/components/get-deal-link";
+import { PAGE_SIZE, Pagination } from "@/components/pagination";
 import { toast } from "sonner";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import { JsonLd, SITE_URL, breadcrumbs } from "@/components/structured-data";
 import { Tile } from "@/components/brand";
 import { useOffers, useVisitorKey } from "@/hooks/use-offer-data";
 import {
+  SORTS,
   allCategories,
   categoryLabel,
-  isExpired,
+  isLive,
+  isSortId,
   rankOffers,
-  registerClick,
   registerViews,
+  sortOffers,
   timeLeft,
 } from "@/lib/offers";
 
@@ -23,6 +27,8 @@ const searchSchema = z.object({
   category: fallback(z.string(), "all").default("all"),
   expiry: fallback(z.string(), "all").default("all"),
   code: fallback(z.string(), "all").default("all"),
+  sort: fallback(z.string(), "top").default("top"),
+  page: fallback(z.number(), 1).default(1),
 });
 
 const EXPIRY_OPTIONS = [
@@ -68,24 +74,26 @@ const withinHours = (iso: string | null, hours: number) => {
 };
 
 function DealsFeed() {
-  const { data: offers = [], isLoading } = useOffers();
+  const { data: offers = [], isLoading, isFetching, error, refetch } = useOffers();
   const visitorKey = useVisitorKey();
   const navigate = useNavigate({ from: "/deals" });
-  const { q, category, expiry, code } = Route.useSearch();
+  const { q, category, expiry, code, sort: sortParam, page } = Route.useSearch();
+  const sort = isSortId(sortParam) ? sortParam : "top";
 
+  // Any search or filter change goes back to the first page.
   const update = (patch: Record<string, string | undefined>) => {
     void navigate({
-      search: (prev) => ({ ...prev, ...patch }),
+      search: (prev) => ({ ...prev, ...patch, page: 1 }),
       resetScroll: false,
     });
   };
 
-  const live = useMemo(() => rankOffers(offers.filter((o) => !isExpired(o))), [offers]);
+  const live = useMemo(() => rankOffers(offers.filter((o) => isLive(o))), [offers]);
   const categoryOptions = useMemo(() => allCategories(offers), [offers]);
 
   const feed = useMemo(() => {
     const term = q.trim().toLowerCase().slice(0, 100);
-    return live.filter((o) => {
+    const matches = live.filter((o) => {
       if (category !== "all" && o.category !== category) return false;
       if (code === "with" && !o.coupon_code) return false;
       if (code === "without" && o.coupon_code) return false;
@@ -99,9 +107,14 @@ function DealsFeed() {
         .toLowerCase()
         .includes(term);
     });
-  }, [live, q, category, expiry, code]);
+    return sortOffers(matches, sort);
+  }, [live, q, category, expiry, code, sort]);
 
-  const visibleIds = feed.slice(0, 40).map((o) => o.id);
+  const pageCount = Math.max(1, Math.ceil(feed.length / PAGE_SIZE));
+  const currentPage = Math.min(Math.max(Math.trunc(page), 1), pageCount);
+  const pageDeals = feed.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const visibleIds = pageDeals.map((o) => o.id);
   const idKey = visibleIds.join(",");
   useEffect(() => {
     if (!visitorKey || visibleIds.length === 0) return;
@@ -109,7 +122,8 @@ function DealsFeed() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visitorKey, idKey]);
 
-  const filtersOn = q !== "" || category !== "all" || expiry !== "all" || code !== "all";
+  const filtersOn =
+    q !== "" || category !== "all" || expiry !== "all" || code !== "all" || sort !== "top";
 
   return (
     <div className="min-h-screen">
@@ -215,11 +229,27 @@ function DealsFeed() {
               ))}
             </select>
 
+            <label className="sr-only" htmlFor="feed-sort">
+              Sort
+            </label>
+            <select
+              id="feed-sort"
+              value={sort}
+              onChange={(e) => update({ sort: e.target.value })}
+              className="h-10 rounded-full border border-border bg-card px-4 text-sm font-medium outline-none focus:ring-2 focus:ring-ring/40"
+            >
+              {SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+
             {filtersOn ? (
               <button
                 type="button"
                 onClick={() =>
-                  update({ q: undefined, category: "all", expiry: "all", code: "all" })
+                  update({ q: undefined, category: "all", expiry: "all", code: "all", sort: "top" })
                 }
                 className="h-10 rounded-full px-3 text-sm font-semibold text-primary hover:underline"
               >
@@ -229,19 +259,36 @@ function DealsFeed() {
           </div>
 
           <p className="mt-3 text-xs text-muted-foreground">
-            Showing {feed.length} of {live.length} live deals.
+            {feed.length} of {live.length} live deals match
+            {pageCount > 1 ? ` — page ${currentPage} of ${pageCount}` : ""}.
           </p>
         </section>
 
         {isLoading ? (
-          <p className="mt-10 text-sm text-muted-foreground">Loading deals…</p>
+          <p className="mt-10 flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            Loading deals…
+          </p>
+        ) : error ? (
+          <div className="mt-10 text-sm text-muted-foreground">
+            <p>Couldn't load the deals.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              <RotateCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Try again
+            </button>
+          </div>
         ) : feed.length === 0 ? (
           <p className="mt-10 text-sm text-muted-foreground">
             No deals match these filters yet.
           </p>
         ) : (
           <ul className="mt-8 space-y-3">
-            {feed.map((offer) => (
+            {pageDeals.map((offer) => (
               <li
                 key={offer.id}
                 className="flex items-start gap-4 rounded-2xl border border-border bg-card p-5 shadow-card"
@@ -294,23 +341,23 @@ function DealsFeed() {
                         No code needed
                       </span>
                     )}
-                    <a
-                      href={offer.url}
-                      target="_blank"
-                      rel="nofollow noopener"
-                      onClick={() => {
-                        void registerClick(offer, visitorKey).catch(() => undefined);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
-                    >
-                      Get deal <ArrowUpRight className="h-3 w-3" />
-                    </a>
+                    <GetDealLink offer={offer} />
                   </div>
                 </div>
               </li>
             ))}
           </ul>
         )}
+        {!isLoading && !error ? (
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPage={(n) => {
+              void navigate({ search: (prev) => ({ ...prev, page: n }) });
+            }}
+            label="Feed pagination"
+          />
+        ) : null}
       </main>
       <SiteFooter />
     </div>
