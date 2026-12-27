@@ -33,7 +33,7 @@ const sections = [
   },
   {
     title: "No paid placement",
-    body: "Ranking is decided by community votes only. Nobody can buy a position on the podium.",
+    body: "Ranking goes to the most clicks, then the most votes, then the newest deal. Nobody can buy a position on the podium.",
   },
   {
     title: "Third-party offers",
