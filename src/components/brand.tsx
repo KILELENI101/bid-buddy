@@ -12,9 +12,10 @@ export function Logo() {
       <img
         src={markAsset.url}
         alt=""
-        width={1024}
-        height={1024}
-        loading="lazy"
+        width={64}
+        height={64}
+        fetchPriority="high"
+        decoding="async"
         className="h-8 w-8"
       />
       <span className="text-xl font-bold tracking-tight">
